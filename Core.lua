@@ -2,7 +2,7 @@
 local addonName, ns = ...
 
 ns.name = addonName
-ns.version = "1.0.1"
+ns.version = "1.1.0"
 
 ------------------------------------------------------------
 -- Secret-value & pcall safety (WoW 12.0 / Forever 1.60.1)
@@ -106,6 +106,7 @@ ns.BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
 ns.DEFAULTS = {
     enabled             = true,
     locked              = false,
+    clickToTarget       = true,        -- left-click row to target, shift-click to focus (combat-safe)
     layout              = "side",      -- "side" (Hostiles | Friendlies) or "stacked"
     swapOrder           = false,       -- false = Hostiles first; true = Friendlies first (in either layout)
     range               = 30,          -- yards (15..60)

@@ -6,7 +6,10 @@ SkirmishBoard scans active nameplates within **30m** (configurable `15–60m`) a
 
 ## Why It Doesn't Freeze in Combat
 
-Many roster addons use `SecureActionButtonTemplate` rows for click-to-target, which forces them to freeze layout and unit updates during `InCombatLockdown()`. SkirmishBoard uses **100% non-secure frames** and a stateless live scan (~0.20s + nameplate/target events), so units entering range, leaving range, dying, or swapping targets update continuously mid-fight with **zero combat taint**.
+Many roster addons couple their visual rows directly to `SecureActionButtonTemplate` frames, forcing them to freeze the entire board during `InCombatLockdown()`. SkirmishBoard **decouples** the non-secure visual board from pre-allocated `SecureActionButtonTemplate` click overlays:
+- **Left-Click** any bound row to **Target** (`Shift + Left-Click` to **Focus**).
+- During combat, bound rows stay pinned in their slots so clicking a row **always** targets the exact unit shown, while HP bars, targets (`> Name` / `> YOU`), pile-on heat (`x2`/`x3+`), `PEEL:`/`KILL:` alerts, and newly arriving units continue updating live every `0.2s` with **zero combat taint**.
+- Leaving combat immediately re-sorts and binds newly arrived rows. (Can be toggled off via **Click-to-Target Rows** in `/sb`.)
 
 ## Features
 
