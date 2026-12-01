@@ -1,0 +1,49 @@
+# SkirmishBoard
+
+A lightweight, live World of Warcraft nameplate tactical board for PvP and open-world combat.
+
+SkirmishBoard scans active nameplates within **30m** (configurable `15–60m`) and splits nearby units into **Hostiles** and **Friendlies**, showing each unit's **health bar**, **current target** (`> Name` or `> YOU`), and **incoming attacker count** (`x1`, `x2`, `x3+`). Whoever is getting piled on floats to the top with a highlight and a **PEEL / KILL** alert strip so you can see at a glance who is around you and who is getting focused.
+
+## Why It Doesn't Freeze in Combat
+
+Many roster addons use `SecureActionButtonTemplate` rows for click-to-target, which forces them to freeze layout and unit updates during `InCombatLockdown()`. SkirmishBoard uses **100% non-secure frames** and a stateless live scan (~0.20s + nameplate/target events), so units entering range, leaving range, dying, or swapping targets update continuously mid-fight with **zero combat taint**.
+
+## Features
+
+- **Live Combat Updates:** Non-secure frames + pre-allocated row pools — never freezes in combat.
+- **Hostiles vs. Friendlies:** Side-by-side or stacked layout; supports players, hostile wild mobs, neutral mobs (amber tint), and optional friendly NPCs.
+- **Focus-Fire & Pile-On Tracking:** `x2` / `x3+` heat badges, left-edge alert bars, and a `PEEL:` / `KILL:` top strip.
+- **Secret-Value Safe (12.0 / Midnight & Forever 1.60.1):** All unit probes are `pcall`-wrapped and `issecretvalue`-guarded; secret names and health values are passed straight to C-side widgets.
+- **Anti-Flicker Hold:** Configurable grace period (default `1.5s`) fades units briefly before removing them when they strafe across the range boundary.
+- **Standalone Minimap Button:** Draggable around the minimap border (`Left-Click` Options, `Right-Click` Show/Hide, `Shift+Left` Lock/Click-Through, `Shift+Right` Test Preview).
+- **Customizable UI:** Scale, background opacity, font size, row height, column width, HP bar fills, title bar toggle, and out-of-combat fade.
+
+## Installation
+
+1. Download or clone this repository into your WoW `Interface/AddOns/` directory as a folder named `SkirmishBoard`:
+   ```text
+   Interface/AddOns/SkirmishBoard/
+   ├── SkirmishBoard.toc
+   ├── Core.lua
+   ├── Scanner.lua
+   ├── Board.lua
+   ├── Minimap.lua
+   └── Options.lua
+   ```
+2. Restart World of Warcraft and enable **SkirmishBoard** in the AddOns menu.
+3. Make sure **Enemy Nameplates (`V`)** and (for solo world PvP friendlies) **Friendly Nameplates (`Shift+V`)** are enabled.
+
+## Slash Commands
+
+| Command | Action |
+|---|---|
+| `/sb` | Open the 2-tab options window |
+| `/sb toggle` | Show or hide the board |
+| `/sb lock` | Lock / unlock dragging (click-through when locked) |
+| `/sb layout` | Switch between Side-by-Side and Stacked layout |
+| `/sb range <15-60>` | Set scan range in yards (default `30`) |
+| `/sb npcs` | Toggle scanning hostile & neutral wild mobs |
+| `/sb minimap` | Show or hide the minimap button |
+| `/sb test` | Toggle a fake 5v5 PvP skirmish preview |
+| `/sb debug` | Print active nameplates and range probe results to chat |
+| `/sb reset` | Reset all settings and board position to defaults |

@@ -1,0 +1,535 @@
+-- SkirmishBoard Board: non-secure live PvP/PvE tactical board (Hostiles | Friendlies),
+-- HP bar backdrops, incoming heat badges, Hot Targets alert strip, click-through lock,
+-- and customizable UI appearance (opacity, font size, row height, column width, title bar).
+-- Zero SecureActionButtonTemplate frames => 100% live updates in combat, zero taint.
+local _, ns = ...
+
+local issecret = ns.issecret
+local THEME = ns.THEME
+
+local Board = {}
+ns.Board = Board
+
+local MAX_POOL = 25
+local TITLE_H = 22
+local ALERT_H = 20
+local COL_HEAD_H = 18
+local ROW_GAP = 1
+local PAD = 6
+local COL_GAP = 6
+
+local isDragging = false
+local lastSnap = nil
+local appliedStyleSig = ""
+
+------------------------------------------------------------
+-- Main Board Frame (non-secure)
+------------------------------------------------------------
+local frame = CreateFrame("Frame", "SkirmishBoardFrame", UIParent, ns.BACKDROP_TEMPLATE)
+frame:SetFrameStrata("MEDIUM")
+frame:SetClampedToScreen(true)
+frame:SetMovable(true)
+frame:EnableMouse(true)
+frame:RegisterForDrag("LeftButton")
+frame:SetPoint("CENTER", UIParent, "CENTER", 320, 60)
+
+if frame.SetBackdrop then
+    frame:SetBackdrop({
+        bgFile   = "Interface\\Buttons\\WHITE8x8",
+        edgeFile = "Interface\\Buttons\\WHITE8x8",
+        edgeSize = 1,
+    })
+    frame:SetBackdropColor(THEME.bg[1], THEME.bg[2], THEME.bg[3], THEME.bg[4])
+    frame:SetBackdropBorderColor(THEME.border[1], THEME.border[2], THEME.border[3], THEME.border[4])
+end
+
+frame:SetScript("OnDragStart", ns.Protect(function(self)
+    if ns.db and not ns.db.locked then
+        isDragging = true
+        self:StartMoving()
+    end
+end))
+
+frame:SetScript("OnDragStop", ns.Protect(function(self)
+    self:StopMovingOrSizing()
+    isDragging = false
+    if ns.db then
+        local point, _, relPoint, x, y = self:GetPoint(1)
+        if point and relPoint and x and y then
+            ns.db.pos = { point, relPoint, math.floor(x + 0.5), math.floor(y + 0.5) }
+        end
+    end
+    if lastSnap then Board.Render(lastSnap) end
+end))
+
+frame:SetScript("OnHide", ns.Protect(function(self)
+    if isDragging then
+        self:StopMovingOrSizing()
+        isDragging = false
+    end
+end))
+
+------------------------------------------------------------
+-- Title Bar
+------------------------------------------------------------
+local titleBar = CreateFrame("Frame", nil, frame)
+titleBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+titleBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -1)
+titleBar:SetHeight(TITLE_H)
+
+local titleBg = titleBar:CreateTexture(nil, "ARTWORK")
+titleBg:SetColorTexture(THEME.headerBg[1], THEME.headerBg[2], THEME.headerBg[3], THEME.headerBg[4])
+titleBg:SetAllPoints()
+
+local titleText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+titleText:SetPoint("LEFT", titleBar, "LEFT", 7, 0)
+titleText:SetTextColor(THEME.gold[1], THEME.gold[2], THEME.gold[3])
+titleText:SetText("SKIRMISH BOARD")
+
+local rangeText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+rangeText:SetPoint("LEFT", titleText, "RIGHT", 6, 0)
+rangeText:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3])
+rangeText:SetText("30m")
+
+local statusText = titleBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+statusText:SetPoint("RIGHT", titleBar, "RIGHT", -7, 0)
+statusText:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3])
+statusText:SetText("")
+
+------------------------------------------------------------
+-- Hot Targets Alert Strip ("who's getting jacked up")
+------------------------------------------------------------
+local alertBar = CreateFrame("Frame", nil, frame)
+alertBar:SetHeight(ALERT_H)
+alertBar:Hide()
+
+local alertBg = alertBar:CreateTexture(nil, "BACKGROUND")
+alertBg:SetAllPoints()
+alertBg:SetColorTexture(0.20, 0.05, 0.05, 0.85)
+
+local alertLine = alertBar:CreateTexture(nil, "ARTWORK")
+alertLine:SetColorTexture(THEME.hostile[1], THEME.hostile[2], THEME.hostile[3], 0.75)
+alertLine:SetPoint("BOTTOMLEFT", alertBar, "BOTTOMLEFT", 0, 0)
+alertLine:SetPoint("BOTTOMRIGHT", alertBar, "BOTTOMRIGHT", 0, 0)
+alertLine:SetHeight(1)
+
+local peelText = alertBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+peelText:SetPoint("LEFT", alertBar, "LEFT", 7, 0)
+peelText:SetJustifyH("LEFT")
+
+local killText = alertBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+killText:SetPoint("RIGHT", alertBar, "RIGHT", -7, 0)
+killText:SetJustifyH("RIGHT")
+
+------------------------------------------------------------
+-- Column Builder & Pre-Allocated Row Pool
+------------------------------------------------------------
+local function CreateRow(parent)
+    local r = CreateFrame("Frame", nil, parent)
+    r:SetHeight(19)
+
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetAllPoints()
+    r.bg:SetColorTexture(THEME.rowEven[1], THEME.rowEven[2], THEME.rowEven[3], THEME.rowEven[4])
+
+    -- Subtle HP StatusBar behind row text (handles secret HP values safely in C)
+    r.hpBar = CreateFrame("StatusBar", nil, r)
+    r.hpBar:SetAllPoints()
+    r.hpBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
+    r.hpBar:SetMinMaxValues(0, 1)
+    r.hpBar:SetValue(1)
+    r.hpBar:SetFrameLevel(r:GetFrameLevel())
+
+    local overlay = CreateFrame("Frame", nil, r)
+    overlay:SetAllPoints()
+    overlay:SetFrameLevel(r:GetFrameLevel() + 2)
+
+    r.accent = overlay:CreateTexture(nil, "ARTWORK")
+    r.accent:SetPoint("TOPLEFT", overlay, "TOPLEFT", 0, 0)
+    r.accent:SetPoint("BOTTOMLEFT", overlay, "BOTTOMLEFT", 0, 0)
+    r.accent:SetWidth(2)
+    r.accent:SetColorTexture(1, 1, 1, 0)
+
+    r.heat = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.heat:SetPoint("LEFT", overlay, "LEFT", 4, 0)
+    r.heat:SetWidth(24)
+    r.heat:SetJustifyH("LEFT")
+
+    r.name = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.name:SetPoint("LEFT", r.heat, "RIGHT", 2, 0)
+    r.name:SetWidth(94)
+    r.name:SetJustifyH("LEFT")
+    if r.name.SetWordWrap then r.name:SetWordWrap(false) end
+
+    r.target = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.target:SetPoint("LEFT", r.name, "RIGHT", 4, 0)
+    r.target:SetPoint("RIGHT", overlay, "RIGHT", -4, 0)
+    r.target:SetJustifyH("RIGHT")
+    if r.target.SetWordWrap then r.target:SetWordWrap(false) end
+
+    r:Hide()
+    return r
+end
+
+local function CreateColumn(title, color)
+    local col = CreateFrame("Frame", nil, frame)
+
+    col.bar = col:CreateTexture(nil, "ARTWORK")
+    col.bar:SetColorTexture(color[1], color[2], color[3], 0.95)
+    col.bar:SetPoint("TOPLEFT", col, "TOPLEFT", 0, 0)
+    col.bar:SetPoint("TOPRIGHT", col, "TOPRIGHT", 0, 0)
+    col.bar:SetHeight(2)
+
+    col.header = col:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    col.header:SetPoint("TOPLEFT", col, "TOPLEFT", 2, -4)
+    col.header:SetTextColor(color[1], color[2], color[3])
+    col.header:SetText(title)
+
+    col.empty = col:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    col.empty:SetPoint("TOPLEFT", col, "TOPLEFT", 4, -(COL_HEAD_H + 3))
+    col.empty:SetPoint("TOPRIGHT", col, "TOPRIGHT", -4, -(COL_HEAD_H + 3))
+    col.empty:SetJustifyH("LEFT")
+    col.empty:SetText("None in range")
+    col.empty:Hide()
+
+    col.rows = {}
+    for i = 1, MAX_POOL do
+        col.rows[i] = CreateRow(col)
+    end
+
+    return col
+end
+
+local hostileCol = CreateColumn("HOSTILES (0)", THEME.hostile)
+local friendlyCol = CreateColumn("FRIENDLIES (0)", THEME.friendly)
+
+------------------------------------------------------------
+-- Dynamic Appearance Style (fontSize, rowHeight, colWidth)
+------------------------------------------------------------
+local function ApplyRowStyle(db)
+    local fontSize = db.fontSize or 10
+    local rowH = db.rowHeight or 19
+    local colW = db.colWidth or 224
+    local sig = fontSize .. ":" .. rowH .. ":" .. colW
+    if sig == appliedStyleSig then return end
+    appliedStyleSig = sig
+
+    local fontPath = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    local nameW = math.max(64, math.floor((colW - 38) * 0.48))
+
+    for _, col in ipairs({ hostileCol, friendlyCol }) do
+        for i = 1, MAX_POOL do
+            local r = col.rows[i]
+            r:SetHeight(rowH)
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -(COL_HEAD_H + (i - 1) * (rowH + ROW_GAP)))
+            r:SetPoint("TOPRIGHT", col, "TOPRIGHT", 0, -(COL_HEAD_H + (i - 1) * (rowH + ROW_GAP)))
+            r.name:SetWidth(nameW)
+            pcall(r.heat.SetFont, r.heat, fontPath, fontSize, "OUTLINE")
+            pcall(r.name.SetFont, r.name, fontPath, fontSize, "OUTLINE")
+            pcall(r.target.SetFont, r.target, fontPath, fontSize, "OUTLINE")
+        end
+    end
+end
+
+------------------------------------------------------------
+-- Secret-Safe Formatting Helpers
+------------------------------------------------------------
+local function SetNameSafe(fs, name)
+    if name == nil then
+        fs:SetText("?")
+        return
+    end
+    if not pcall(fs.SetText, fs, name) then
+        fs:SetText("?")
+    end
+end
+
+local function SetTargetSafe(fs, targetName)
+    if targetName == nil then
+        fs:SetText("—")
+        return
+    end
+    if issecret(targetName) then
+        if not pcall(fs.SetFormattedText, fs, "> %s", targetName) then
+            if not pcall(fs.SetText, fs, targetName) then fs:SetText("?") end
+        end
+    else
+        fs:SetText("> " .. tostring(targetName))
+    end
+end
+
+local function SetAlertSafe(fs, prefix, entry, prefixColor)
+    if not entry then
+        fs:SetText("")
+        return
+    end
+    local count = entry.incoming or 0
+    if issecret(entry.name) then
+        if not pcall(fs.SetFormattedText, fs, "%s %s (x%d)", prefix, entry.name, count) then
+            fs:SetText(prefix .. " (x" .. count .. ")")
+        end
+    else
+        fs:SetText(prefix .. " " .. tostring(entry.name or "?") .. " (x" .. count .. ")")
+    end
+    fs:SetTextColor(prefixColor[1], prefixColor[2], prefixColor[3])
+end
+
+------------------------------------------------------------
+-- Row Painting
+------------------------------------------------------------
+local function PaintRow(row, entry, idx, db, targetsRestricted)
+    local isHot = (not entry.ghost) and (entry.incoming >= (db.pileThreshold or 2))
+
+    if entry.ghost then
+        row:SetAlpha(0.38)
+    elseif entry.isDead then
+        row:SetAlpha(0.45)
+    else
+        row:SetAlpha(1.0)
+    end
+
+    if isHot then
+        row.bg:SetColorTexture(THEME.rowAlert[1], THEME.rowAlert[2], THEME.rowAlert[3], THEME.rowAlert[4])
+    elseif entry.targetingYou then
+        row.bg:SetColorTexture(THEME.rowYou[1], THEME.rowYou[2], THEME.rowYou[3], THEME.rowYou[4])
+    elseif (idx % 2) == 0 then
+        row.bg:SetColorTexture(THEME.rowEven[1], THEME.rowEven[2], THEME.rowEven[3], THEME.rowEven[4])
+    else
+        row.bg:SetColorTexture(THEME.rowOdd[1], THEME.rowOdd[2], THEME.rowOdd[3], THEME.rowOdd[4])
+    end
+
+    if db.showHPBars and entry.hp ~= nil and entry.hpMax ~= nil and not entry.isDead then
+        row.hpBar:Show()
+        local okMin = pcall(row.hpBar.SetMinMaxValues, row.hpBar, 0, entry.hpMax)
+        local okVal = pcall(row.hpBar.SetValue, row.hpBar, entry.hp)
+        if okMin and okVal then
+            row.hpBar:SetStatusBarColor(entry.r, entry.g, entry.b, 0.24)
+        else
+            row.hpBar:Hide()
+        end
+    else
+        row.hpBar:Hide()
+    end
+
+    local inc = entry.incoming or 0
+    if inc >= 3 then
+        row.accent:SetColorTexture(THEME.heat3[1], THEME.heat3[2], THEME.heat3[3], 1)
+        row.heat:SetText("x" .. inc)
+        row.heat:SetTextColor(THEME.heat3[1], THEME.heat3[2], THEME.heat3[3])
+    elseif inc == 2 then
+        row.accent:SetColorTexture(THEME.heat2[1], THEME.heat2[2], THEME.heat2[3], 0.95)
+        row.heat:SetText("x2")
+        row.heat:SetTextColor(THEME.heat2[1], THEME.heat2[2], THEME.heat2[3])
+    elseif inc == 1 then
+        row.accent:SetColorTexture(THEME.heat1[1], THEME.heat1[2], THEME.heat1[3], 0.45)
+        row.heat:SetText("x1")
+        row.heat:SetTextColor(THEME.heat1[1], THEME.heat1[2], THEME.heat1[3])
+    elseif entry.targetingYou then
+        row.accent:SetColorTexture(THEME.you[1], THEME.you[2], THEME.you[3], 0.9)
+        row.heat:SetText("!")
+        row.heat:SetTextColor(THEME.you[1], THEME.you[2], THEME.you[3])
+    else
+        row.accent:SetColorTexture(1, 1, 1, 0)
+        row.heat:SetText(targetsRestricted and "?" or "")
+        row.heat:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3])
+    end
+
+    SetNameSafe(row.name, entry.name)
+    if entry.isDead then
+        row.name:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3])
+    else
+        row.name:SetTextColor(entry.r, entry.g, entry.b)
+    end
+
+    if entry.isDead then
+        row.target:SetText("DEAD")
+        row.target:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3])
+    elseif entry.ghost then
+        row.target:SetText("...")
+        row.target:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3])
+    elseif entry.hasTarget then
+        SetTargetSafe(row.target, entry.targetName)
+        row.target:SetTextColor(entry.tr, entry.tg, entry.tb)
+    else
+        row.target:SetText("—")
+        row.target:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3])
+    end
+
+    row:Show()
+end
+
+------------------------------------------------------------
+-- Positioning (ONLY on load / reset — never during Render ticks!)
+------------------------------------------------------------
+local function RestorePosition()
+    local db = ns.db
+    if not db or isDragging then return end
+    frame:ClearAllPoints()
+    if db.pos and #db.pos == 4 then
+        frame:SetPoint(db.pos[1], UIParent, db.pos[2], db.pos[3], db.pos[4])
+    else
+        frame:SetPoint("CENTER", UIParent, "CENTER", 320, 60)
+    end
+end
+
+local function ApplyChrome()
+    local db = ns.db
+    if not db or isDragging then return end
+
+    frame:SetScale(db.scale or 1.0)
+    frame:EnableMouse(not db.locked)
+
+    if frame.SetBackdropColor then
+        frame:SetBackdropColor(THEME.bg[1], THEME.bg[2], THEME.bg[3], db.bgAlpha or THEME.bg[4])
+    end
+
+    if db.fadeOOC and not ns.inCombat and not (lastSnap and lastSnap.testMode) then
+        frame:SetAlpha(db.oocAlpha or 0.55)
+    else
+        frame:SetAlpha(1.0)
+    end
+
+    if db.locked then
+        statusText:SetText("LOCKED")
+    else
+        statusText:SetText("DRAG")
+    end
+
+    ApplyRowStyle(db)
+end
+
+local function RenderColumn(col, label, list, maxRows, db, targetsRestricted, emptyHint)
+    local count = #list
+    local shown = math.min(count, maxRows, MAX_POOL)
+    local rowH = db.rowHeight or 19
+
+    if count > shown then
+        col.header:SetText(label .. " (" .. count .. ", +" .. (count - shown) .. ")")
+    else
+        col.header:SetText(label .. " (" .. count .. ")")
+    end
+
+    for i = 1, MAX_POOL do
+        if i <= shown then
+            PaintRow(col.rows[i], list[i], i, db, targetsRestricted)
+        else
+            col.rows[i]:Hide()
+        end
+    end
+
+    if shown == 0 then
+        col.empty:SetText(emptyHint or "None in range")
+        col.empty:Show()
+        return COL_HEAD_H + rowH
+    else
+        col.empty:Hide()
+        return COL_HEAD_H + shown * (rowH + ROW_GAP)
+    end
+end
+
+function Board.Render(snap)
+    lastSnap = snap
+    local db = ns.db
+    if not db then return end
+
+    if not db.enabled then
+        frame:Hide()
+        return
+    end
+
+    local total = #snap.hostiles + #snap.friendlies
+    if db.hideWhenEmpty and total == 0 and not snap.testMode then
+        frame:Hide()
+        return
+    end
+
+    frame:Show()
+
+    -- Never mutate frame scale/size/mouse while the user is actively dragging it
+    if not isDragging then
+        ApplyChrome()
+    end
+
+    local topOffset = 1
+    if db.showTitleBar then
+        titleBar:Show()
+        if snap.testMode then
+            titleText:SetText("SKIRMISH [TEST]")
+        else
+            titleText:SetText("SKIRMISH BOARD")
+        end
+        local rangePrefix = snap.rangeFallback and "~" or ""
+        rangeText:SetText(rangePrefix .. tostring(db.range) .. "m")
+        topOffset = topOffset + TITLE_H
+    else
+        titleBar:Hide()
+    end
+
+    local showAlert = db.showAlertStrip and (snap.topFriendly ~= nil or snap.topHostile ~= nil)
+    if showAlert then
+        alertBar:ClearAllPoints()
+        alertBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -topOffset)
+        alertBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -topOffset)
+        alertBar:Show()
+        SetAlertSafe(peelText, "PEEL:", snap.topFriendly, THEME.heat3)
+        SetAlertSafe(killText, "KILL:", snap.topHostile, THEME.gold)
+        topOffset = topOffset + ALERT_H
+    else
+        alertBar:Hide()
+    end
+
+    local bodyTop = topOffset + PAD
+    local maxRows = db.maxRows or 12
+    local friendlyHint = snap.friendlyPlatesOff and "Friendly plates off (Shift+V)" or "None in range"
+    local hHeight = RenderColumn(hostileCol, "HOSTILES", snap.hostiles, maxRows, db, snap.targetsRestricted, "No hostiles in range")
+    local fHeight = RenderColumn(friendlyCol, "FRIENDLIES", snap.friendlies, maxRows, db, snap.targetsRestricted, friendlyHint)
+
+    if isDragging then return end
+
+    hostileCol:ClearAllPoints()
+    friendlyCol:ClearAllPoints()
+
+    local w = db.colWidth or 224
+    if db.layout == "stacked" then
+        hostileCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -bodyTop)
+        hostileCol:SetSize(w, hHeight)
+
+        friendlyCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(bodyTop + hHeight + 8))
+        friendlyCol:SetSize(w, fHeight)
+
+        frame:SetSize(w + PAD * 2, bodyTop + hHeight + 8 + fHeight + PAD)
+    else
+        hostileCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -bodyTop)
+        hostileCol:SetSize(w, hHeight)
+
+        friendlyCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD + w + COL_GAP, -bodyTop)
+        friendlyCol:SetSize(w, fHeight)
+
+        local tall = math.max(hHeight, fHeight)
+        frame:SetSize(w * 2 + COL_GAP + PAD * 2, bodyTop + tall + PAD)
+    end
+end
+
+function Board.ResetPosition()
+    if ns.db then ns.db.pos = nil end
+    RestorePosition()
+end
+
+ns.Scanner.OnUpdate(function(snap)
+    Board.Render(snap)
+end)
+
+ns.OnCombatChange(function()
+    ApplyChrome()
+end)
+
+ns.OnSettingsChanged(function()
+    ApplyChrome()
+    if lastSnap then Board.Render(lastSnap) end
+end)
+
+ns.OnLoad(function()
+    RestorePosition()
+    ApplyChrome()
+end)

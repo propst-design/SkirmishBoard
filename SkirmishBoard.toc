@@ -1,0 +1,14 @@
+## Interface: 16001, 120000, 120001, 120002, 120005, 120007, 120100, 120105, 50503, 40402, 30405, 20505, 11508
+## Title: SkirmishBoard
+## Notes: Live PvP tactical board scanning nameplates within 30m into Hostiles and Friendlies, showing targets, HP bars, and focus-fire pile-ons without freezing in combat. Type /sb for options.
+## Author: Forever Ledger
+## Version: 1.0.0
+## SavedVariables: SkirmishBoardDB
+## IconTexture: Interface\Icons\Ability_DualWield
+## AddonCompartmentFunc: SkirmishBoard_OnAddonCompartmentClick
+
+Core.lua
+Scanner.lua
+Board.lua
+Minimap.lua
+Options.lua
