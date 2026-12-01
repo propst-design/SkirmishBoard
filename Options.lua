@@ -306,8 +306,9 @@ local function BuildOptions()
     MakeSlider(uiPane, 206, -100, 174, "Background Opacity", "bgAlpha",   0.15, 1.0, 0.05, pctFmt)
     MakeSlider(uiPane, 16,  -148, 174, "Font Size",          "fontSize",  8,    14,  1,    "%dpt")
     MakeSlider(uiPane, 206, -148, 174, "Row Height",         "rowHeight", 15,   28,  1,    "%dpx")
-    MakeSlider(uiPane, 16,  -196, 174, "Column Width",       "colWidth",  170,  300, 4,    "%dpx")
-    MakeSlider(uiPane, 206, -196, 174, "OOC Fade Alpha",     "oocAlpha",  0.15, 1.0, 0.05, pctFmt)
+    MakeSlider(uiPane, 16,  -196, 174, "Column Width",       "colWidth",     170,  300, 4,    "%dpx")
+    MakeSlider(uiPane, 206, -196, 174, "OOC Fade Alpha",     "oocAlpha",     0.15, 1.0, 0.05, pctFmt)
+    MakeSlider(uiPane, 16,  -244, 174, "Anti-Flicker Hold",  "graceSeconds", 0.0,  4.0, 0.5,  "%.1fs")
 
     --------------------------------------------------------
     -- Shared Bottom Bar

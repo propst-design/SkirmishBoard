@@ -274,6 +274,7 @@ local graceCache = {}
 local hoverCache = {}
 local cleuCache = {}
 local guidClassCache = {}
+local guidClassCount = 0
 local testMode = false
 local listeners = {}
 
@@ -298,7 +299,12 @@ local function ClassColorByGUID(guid, isHostile)
         local ok, _, engClass = pcall(GetPlayerInfoByGUID, guid)
         if ok and readable(engClass) and type(engClass) == "string" and engClass ~= "" then
             local r, g, b = ns.ClassColorFor(engClass)
+            if guidClassCount >= 400 then
+                for k in pairs(guidClassCache) do guidClassCache[k] = nil end
+                guidClassCount = 0
+            end
             guidClassCache[guid] = { r, g, b }
+            guidClassCount = guidClassCount + 1
             return r, g, b
         end
     end
@@ -324,6 +330,15 @@ local function RecordCLEU()
 
     local ok, _, subevent, _, srcGUID, srcName, srcFlags, _, dstGUID, dstName, dstFlags = pcall(CombatLogGetCurrentEventInfo)
     if not ok or not readable(subevent) then return end
+
+    if subevent == "UNIT_DIED" or subevent == "UNIT_DESTROYED" then
+        if readable(dstGUID) and cleuCache[dstGUID] then
+            cleuCache[dstGUID].isDead = true
+            cleuCache[dstGUID].hasTarget = false
+            cleuCache[dstGUID].targetingYou = false
+        end
+        return
+    end
 
     local TYPE_PLAYER   = COMBATLOG_OBJECT_TYPE_PLAYER or 0x00000400
     local REACT_HOSTILE = COMBATLOG_OBJECT_REACTION_HOSTILE or 0x00000040
@@ -541,6 +556,7 @@ function Scanner.ScanNow()
     local now = GetTime()
     local hostiles, friendlies = {}, {}
     local seenKey = {}
+    local seenName = {}
     local seenTokens = {}
     local byGuid = {}
     local rangeFallback = false
@@ -554,6 +570,7 @@ function Scanner.ScanNow()
         if entry.guid or entry.nameStr then
             if seenKey[entry.key] then return end
             seenKey[entry.key] = true
+            if entry.nameStr then seenName[entry.nameStr] = true end
         else
             -- Secret name + secret GUID: dedupe against already-added tokens via SafeSame
             for i = 1, #seenTokens do
@@ -660,8 +677,9 @@ function Scanner.ScanNow()
         for k, cached in pairs(hoverCache) do
             if (now - cached.lastSeen) > hold then
                 hoverCache[k] = nil
-            elseif not seenKey[k] then
+            elseif not seenKey[k] and not (cached.nameStr and seenName[cached.nameStr]) then
                 seenKey[k] = true
+                if cached.nameStr then seenName[cached.nameStr] = true end
                 local copy = {
                     key          = cached.key,
                     guid         = cached.guid,
@@ -697,10 +715,12 @@ function Scanner.ScanNow()
         for guid, s in pairs(cleuCache) do
             if (now - s.lastSeen) > hold then
                 cleuCache[guid] = nil
-            elseif not seenKey[guid] then
+            elseif not seenKey[guid] and not (s.nameStr and seenName[s.nameStr]) then
                 seenKey[guid] = true
+                if s.nameStr then seenName[s.nameStr] = true end
+                s.incoming = 0
                 -- Attribute recent behind-camera attacker heat (last 3.5s) to live targets
-                if s.targetGuid and byGuid[s.targetGuid] and (now - s.lastSeen) <= 3.5 then
+                if not s.isDead and s.targetGuid and byGuid[s.targetGuid] and (now - s.lastSeen) <= 3.5 then
                     local victim = byGuid[s.targetGuid]
                     if victim.isHostile ~= s.isHostile then
                         victim.incoming = victim.incoming + 1
@@ -838,5 +858,9 @@ ns.OnLoad(function()
 end)
 
 ns.OnSettingsChanged(function()
+    for k in pairs(hoverCache) do hoverCache[k] = nil end
+    if ns.db and not ns.db.scanCombatLog then
+        for k in pairs(cleuCache) do cleuCache[k] = nil end
+    end
     Scanner.ScanNow()
 end)

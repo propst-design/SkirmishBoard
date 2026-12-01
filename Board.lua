@@ -21,6 +21,7 @@ local COL_GAP = 6
 local isDragging = false
 local lastSnap = nil
 local appliedStyleSig = ""
+local lastScale, lastLocked, lastBgAlpha, lastAlpha = nil, nil, nil, nil
 
 ------------------------------------------------------------
 -- Main Board Frame (non-secure)
@@ -116,10 +117,12 @@ alertLine:SetHeight(1)
 local peelText = alertBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 peelText:SetPoint("LEFT", alertBar, "LEFT", 7, 0)
 peelText:SetJustifyH("LEFT")
+if peelText.SetWordWrap then peelText:SetWordWrap(false) end
 
 local killText = alertBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 killText:SetPoint("RIGHT", alertBar, "RIGHT", -7, 0)
 killText:SetJustifyH("RIGHT")
+if killText.SetWordWrap then killText:SetWordWrap(false) end
 
 ------------------------------------------------------------
 -- Column Builder & Pre-Allocated Row Pool
@@ -391,23 +394,30 @@ local function ApplyChrome()
     local db = ns.db
     if not db or isDragging then return end
 
-    frame:SetScale(db.scale or 1.0)
-    frame:EnableMouse(not db.locked)
-
-    if frame.SetBackdropColor then
-        frame:SetBackdropColor(THEME.bg[1], THEME.bg[2], THEME.bg[3], db.bgAlpha or THEME.bg[4])
+    local sc = db.scale or 1.0
+    if sc ~= lastScale then
+        lastScale = sc
+        frame:SetScale(sc)
     end
 
-    if db.fadeOOC and not ns.inCombat and not (lastSnap and lastSnap.testMode) then
-        frame:SetAlpha(db.oocAlpha or 0.55)
-    else
-        frame:SetAlpha(1.0)
+    local locked = db.locked and true or false
+    if locked ~= lastLocked then
+        lastLocked = locked
+        frame:EnableMouse(not locked)
+        statusText:SetText(locked and "LOCKED" or "DRAG")
     end
 
-    if db.locked then
-        statusText:SetText("LOCKED")
-    else
-        statusText:SetText("DRAG")
+    local bgA = db.bgAlpha or THEME.bg[4]
+    if bgA ~= lastBgAlpha and frame.SetBackdropColor then
+        lastBgAlpha = bgA
+        frame:SetBackdropColor(THEME.bg[1], THEME.bg[2], THEME.bg[3], bgA)
+    end
+
+    local alpha = (db.fadeOOC and not ns.inCombat and not (lastSnap and lastSnap.testMode))
+        and (db.oocAlpha or 0.55) or 1.0
+    if alpha ~= lastAlpha then
+        lastAlpha = alpha
+        frame:SetAlpha(alpha)
     end
 
     ApplyRowStyle(db)
@@ -482,6 +492,11 @@ function Board.Render(snap)
 
     local showAlert = db.showAlertStrip and (snap.topFriendly ~= nil or snap.topHostile ~= nil)
     if showAlert then
+        local w = db.colWidth or 224
+        local totalW = (db.layout == "stacked") and (w + PAD * 2) or (w * 2 + COL_GAP + PAD * 2)
+        local halfW = math.max(70, math.floor((totalW - 22) * 0.5))
+        peelText:SetWidth(snap.topHostile and halfW or (totalW - 16))
+        killText:SetWidth(snap.topFriendly and halfW or (totalW - 16))
         alertBar:ClearAllPoints()
         alertBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -topOffset)
         alertBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -topOffset)
