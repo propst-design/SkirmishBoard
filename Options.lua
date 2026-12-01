@@ -191,7 +191,7 @@ local function BuildOptions()
     if optFrame then return optFrame end
 
     local f = CreateFrame("Frame", "SkirmishBoardOptionsFrame", UIParent, ns.BACKDROP_TEMPLATE)
-    f:SetSize(400, 412)
+    f:SetSize(400, 442)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
@@ -273,13 +273,15 @@ local function BuildOptions()
     MakeCheckbox(generalPane, 204, -58, "Scan Friendly NPCs",    "includeFriendlyNPCs")
     MakeCheckbox(generalPane, 14,  -82, "Group Friendly Backup", "includeGroup")
     MakeCheckbox(generalPane, 204, -82, "Include Yourself",      "includeSelf")
-    MakeCheckbox(generalPane, 14,  -106, "Hide When Empty",      "hideWhenEmpty")
-    MakeCheckbox(generalPane, 204, -106, "Show Minimap Button",  "showMinimap")
+    MakeCheckbox(generalPane, 14,  -106, "Group/Hover Targets",  "scanExtraTokens")
+    MakeCheckbox(generalPane, 204, -106, "Open-World Combat Log","scanCombatLog")
+    MakeCheckbox(generalPane, 14,  -130, "Hide When Empty",      "hideWhenEmpty")
+    MakeCheckbox(generalPane, 204, -130, "Show Minimap Button",  "showMinimap")
 
-    MakeSlider(generalPane, 16,  -142, 174, "Scan Range",        "range",         15, 60,  1,   "%dm")
-    MakeSlider(generalPane, 206, -142, 174, "Max Rows / Column", "maxRows",       4,  25,  1,   "%d")
-    MakeSlider(generalPane, 16,  -190, 174, "Pile-On Alert",     "pileThreshold", 2,  6,   1,   "x%d+")
-    MakeSlider(generalPane, 206, -190, 174, "Anti-Flicker Hold", "graceSeconds",  0.0, 4.0, 0.5, "%.1fs")
+    MakeSlider(generalPane, 16,  -164, 174, "Scan Range",        "range",         15, 60,  1,   "%dm")
+    MakeSlider(generalPane, 206, -164, 174, "Max Rows / Column", "maxRows",       4,  25,  1,   "%d")
+    MakeSlider(generalPane, 16,  -212, 174, "Pile-On Alert",     "pileThreshold", 2,  6,   1,   "x%d+")
+    MakeSlider(generalPane, 206, -212, 174, "Sighting Hold",     "sightHoldSeconds", 3.0, 20.0, 1.0, "%.0fs")
 
     --------------------------------------------------------
     -- Tab 2: UI & Appearance
@@ -316,19 +318,19 @@ local function BuildOptions()
     bSep:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 58)
     bSep:SetHeight(1)
 
-    local testBtn = MakeButton(f, 16, -360, 118, 24, "Test Preview", function()
+    local testBtn = MakeButton(f, 16, -390, 118, 24, "Test Preview", function()
         ns.commands.test()
     end)
     controls[#controls + 1] = function()
         testBtn:SetText(ns.Scanner.IsTestMode() and "Stop Preview" or "Test Preview")
     end
 
-    MakeButton(f, 141, -360, 118, 24, "Reset Pos", function()
+    MakeButton(f, 141, -390, 118, 24, "Reset Pos", function()
         if ns.Board and ns.Board.ResetPosition then ns.Board.ResetPosition() end
         ns.Print("Board position reset.")
     end)
 
-    MakeButton(f, 266, -360, 118, 24, "Defaults", function()
+    MakeButton(f, 266, -390, 118, 24, "Defaults", function()
         ns.commands.reset()
     end)
 

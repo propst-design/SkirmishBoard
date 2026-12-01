@@ -12,6 +12,7 @@ Many roster addons use `SecureActionButtonTemplate` rows for click-to-target, wh
 
 - **Live Combat Updates:** Non-secure frames + pre-allocated row pools — never freezes in combat.
 - **Hostiles vs. Friendlies:** Side-by-side or stacked layout; supports players, hostile wild mobs, neutral mobs (amber tint), and optional friendly NPCs.
+- **Maximum Legal 360° Awareness:** Combines active `nameplate1..40`, group tokens (`party`/`raid`), extra live tokens (`target`, `focus`, `mouseover`, `targettarget`, `partyNtarget`/`raidNtarget` to spot enemies behind your camera via teammates), and passive **open-world combat-log sightings** (`COMBAT_LOG_EVENT_UNFILTERED`, non-instance only) to catch players casting/fighting behind you or with friendly nameplates off.
 - **Focus-Fire & Pile-On Tracking:** `x2` / `x3+` heat badges, left-edge alert bars, and a `PEEL:` / `KILL:` top strip.
 - **Secret-Value Safe (12.0 / Midnight & Forever 1.60.1):** All unit probes are `pcall`-wrapped and `issecretvalue`-guarded; secret names and health values are passed straight to C-side widgets.
 - **Anti-Flicker Hold:** Configurable grace period (default `1.5s`) fades units briefly before removing them when they strafe across the range boundary.

@@ -16,8 +16,14 @@ local PLATE_TOKENS = {}
 for i = 1, 40 do PLATE_TOKENS[i] = "nameplate" .. i end
 
 local PARTY_TOKENS = { "party1", "party2", "party3", "party4" }
+local PARTY_TARGET_TOKENS = { "party1target", "party2target", "party3target", "party4target" }
+local EXTRA_STATIC_TOKENS = { "target", "focus", "mouseover", "targettarget" }
 local RAID_TOKENS = {}
-for i = 1, 40 do RAID_TOKENS[i] = "raid" .. i end
+local RAID_TARGET_TOKENS = {}
+for i = 1, 40 do
+    RAID_TOKENS[i] = "raid" .. i
+    RAID_TARGET_TOKENS[i] = "raid" .. i .. "target"
+end
 
 -- Benchmark 30-yard items for C_Item.IsItemInRange (preloaded at login).
 -- Keep hostile and friendly lists strictly separated so a friendly-only item never returns false on a hostile mob.
@@ -262,11 +268,148 @@ local function BuildEntry(token, db, now)
 end
 
 ------------------------------------------------------------
--- Grace Cache & Live Snapshot
+-- Grace Cache, Mouseover Cache & Open-World Combat Log Sightings
 ------------------------------------------------------------
 local graceCache = {}
+local hoverCache = {}
+local cleuCache = {}
+local guidClassCache = {}
 local testMode = false
 local listeners = {}
+
+local function IsOpenWorld()
+    if type(IsInInstance) ~= "function" then return true end
+    local ok, inInst = pcall(IsInInstance)
+    if not ok then return false end
+    return not inInst
+end
+
+local function StripRealm(name)
+    if type(name) ~= "string" then return name end
+    return name:match("^([^%-]+)") or name
+end
+
+local function ClassColorByGUID(guid, isHostile)
+    if guid and guidClassCache[guid] then
+        local c = guidClassCache[guid]
+        return c[1], c[2], c[3]
+    end
+    if guid and type(GetPlayerInfoByGUID) == "function" then
+        local ok, _, engClass = pcall(GetPlayerInfoByGUID, guid)
+        if ok and readable(engClass) and type(engClass) == "string" and engClass ~= "" then
+            local r, g, b = ns.ClassColorFor(engClass)
+            guidClassCache[guid] = { r, g, b }
+            return r, g, b
+        end
+    end
+    if isHostile then
+        return 0.95, 0.35, 0.35
+    end
+    return 0.45, 0.72, 0.98
+end
+
+local function BitMatch(flags, mask)
+    if not flags or not mask or type(flags) ~= "number" then return false end
+    if bit and bit.band then
+        return bit.band(flags, mask) ~= 0
+    end
+    return false
+end
+
+local function RecordCLEU()
+    local db = ns.db
+    if not db or not db.enabled or not db.scanCombatLog or not db.includePlayers then return end
+    if not IsOpenWorld() then return end
+    if type(CombatLogGetCurrentEventInfo) ~= "function" then return end
+
+    local ok, _, subevent, _, srcGUID, srcName, srcFlags, _, dstGUID, dstName, dstFlags = pcall(CombatLogGetCurrentEventInfo)
+    if not ok or not readable(subevent) then return end
+
+    local TYPE_PLAYER   = COMBATLOG_OBJECT_TYPE_PLAYER or 0x00000400
+    local REACT_HOSTILE = COMBATLOG_OBJECT_REACTION_HOSTILE or 0x00000040
+    local REACT_FRIEND  = COMBATLOG_OBJECT_REACTION_FRIENDLY or 0x00000010
+    local AFFIL_MINE    = COMBATLOG_OBJECT_AFFILIATION_MINE or 0x00000001
+
+    local now = GetTime()
+    local myGUID = Safe(UnitGUID, "player")
+    if not readable(myGUID) then myGUID = nil end
+
+    local function RecordPlayer(guid, name, flags, targetGuid, targetName)
+        if not readable(guid) or not readable(name) or not readable(flags) then return end
+        if type(guid) ~= "string" or type(name) ~= "string" or name == "" then return end
+        if guid == myGUID or BitMatch(flags, AFFIL_MINE) then return end
+        if not BitMatch(flags, TYPE_PLAYER) then return end
+
+        local isHostile = BitMatch(flags, REACT_HOSTILE)
+        local isFriendly = BitMatch(flags, REACT_FRIEND)
+        if not isHostile and not isFriendly then return end
+
+        local r, g, b = ClassColorByGUID(guid, isHostile)
+        local existing = cleuCache[guid]
+        local tName = nil
+        local tGuid = nil
+        local targetingYou = false
+
+        if readable(targetGuid) and targetGuid ~= "" and targetGuid ~= guid then
+            tGuid = targetGuid
+            if myGUID and targetGuid == myGUID then
+                targetingYou = true
+                tName = "YOU"
+            elseif readable(targetName) and type(targetName) == "string" and targetName ~= "" then
+                tName = StripRealm(targetName)
+            end
+        elseif existing then
+            tName = existing.targetName
+            tGuid = existing.targetGuid
+            targetingYou = existing.targetingYou
+        end
+
+        local tr, tg, tb = 0.72, 0.75, 0.82
+        if targetingYou then
+            tr, tg, tb = ns.THEME.you[1], ns.THEME.you[2], ns.THEME.you[3]
+        elseif tGuid then
+            tr, tg, tb = ClassColorByGUID(tGuid, not isHostile)
+        end
+
+        cleuCache[guid] = {
+            key          = guid,
+            guid         = guid,
+            name         = StripRealm(name),
+            nameStr      = StripRealm(name),
+            fullName     = name,
+            r = r, g = g, b = b,
+            isHostile    = isHostile,
+            isPlayer     = true,
+            isSelf       = false,
+            isDead       = false,
+            hp           = nil,
+            hpMax        = nil,
+            hpPct        = nil,
+            hasTarget    = tName ~= nil,
+            targetName   = tName,
+            targetGuid   = tGuid,
+            targetingYou = targetingYou,
+            tr = tr, tg = tg, tb = tb,
+            incoming     = 0,
+            isSighting   = true,
+            noHP         = true,
+            ghost        = false,
+            lastSeen     = now,
+        }
+    end
+
+    RecordPlayer(srcGUID, srcName, srcFlags, dstGUID, dstName)
+    RecordPlayer(dstGUID, dstName, dstFlags, nil, nil)
+end
+
+local function CaptureMouseover()
+    local db = ns.db
+    if not db or not db.enabled or not db.scanExtraTokens then return end
+    local entry = BuildEntry("mouseover", db, GetTime())
+    if entry and (entry.guid or entry.nameStr) then
+        hoverCache[entry.key] = entry
+    end
+end
 
 function Scanner.OnUpdate(fn)
     listeners[#listeners + 1] = ns.Protect(fn)
@@ -373,6 +516,9 @@ end
 local function SortColumn(list)
     table.sort(list, function(a, b)
         if a.ghost ~= b.ghost then return not a.ghost end
+        if (a.isSighting and true or false) ~= (b.isSighting and true or false) then
+            return not a.isSighting
+        end
         if a.isDead ~= b.isDead then return not a.isDead end
         if a.incoming ~= b.incoming then return a.incoming > b.incoming end
         if a.targetingYou ~= b.targetingYou then return a.targetingYou end
@@ -449,6 +595,20 @@ function Scanner.ScanNow()
         TryAdd("player")
     end
 
+    -- 2b) Extra live unit tokens (target, focus, mouseover, targettarget, party/raid targets)
+    -- Gives 360-degree enemy visibility through groupmates + catches open-world players with friendly plates off.
+    if db.scanExtraTokens then
+        for i = 1, #EXTRA_STATIC_TOKENS do
+            TryAdd(EXTRA_STATIC_TOKENS[i])
+        end
+        if IsInRaid and IsInRaid() then
+            local n = (GetNumGroupMembers and GetNumGroupMembers()) or 0
+            for i = 1, n do TryAdd(RAID_TARGET_TOKENS[i]) end
+        elseif IsInGroup and IsInGroup() then
+            for i = 1, #PARTY_TARGET_TOKENS do TryAdd(PARTY_TARGET_TOKENS[i]) end
+        end
+    end
+
     -- 3) Incoming pile-on counts ("who's getting jacked up")
     -- Count hostiles targeting each friendly
     for i = 1, #hostiles do
@@ -470,7 +630,6 @@ function Scanner.ScanNow()
                     end
                 end
             end
-            -- If targetingYou but player wasn't in friendlies, no crash
             local _ = matched
         end
     end
@@ -491,6 +650,64 @@ function Scanner.ScanNow()
                         targetsRestricted = true
                     end
                 end
+            end
+        end
+    end
+
+    -- 3b) Recent mouseover sightings (holds hovered open-world players briefly even without nameplates)
+    local hold = db.sightHoldSeconds or 8.0
+    if db.scanExtraTokens and hold > 0 then
+        for k, cached in pairs(hoverCache) do
+            if (now - cached.lastSeen) > hold then
+                hoverCache[k] = nil
+            elseif not seenKey[k] then
+                seenKey[k] = true
+                local copy = {
+                    key          = cached.key,
+                    guid         = cached.guid,
+                    token        = nil,
+                    name         = cached.name,
+                    nameStr      = cached.nameStr,
+                    r = cached.r, g = cached.g, b = cached.b,
+                    isHostile    = cached.isHostile,
+                    isPlayer     = cached.isPlayer,
+                    isSelf       = false,
+                    isDead       = cached.isDead,
+                    hp           = cached.hp,
+                    hpMax        = cached.hpMax,
+                    hpPct        = cached.hpPct,
+                    hasTarget    = cached.hasTarget,
+                    targetName   = cached.targetName,
+                    targetingYou = cached.targetingYou,
+                    tr = cached.tr, tg = cached.tg, tb = cached.tb,
+                    incoming     = 0,
+                    isSighting   = true,
+                    noHP         = false,
+                    ghost        = false,
+                    lastSeen     = cached.lastSeen,
+                }
+                if copy.isHostile then hostiles[#hostiles + 1] = copy
+                else friendlies[#friendlies + 1] = copy end
+            end
+        end
+    end
+
+    -- 3c) Open-world passive combat-log sightings (players behind camera or without nameplates)
+    if db.scanCombatLog and db.includePlayers and IsOpenWorld() and hold > 0 then
+        for guid, s in pairs(cleuCache) do
+            if (now - s.lastSeen) > hold then
+                cleuCache[guid] = nil
+            elseif not seenKey[guid] then
+                seenKey[guid] = true
+                -- Attribute recent behind-camera attacker heat (last 3.5s) to live targets
+                if s.targetGuid and byGuid[s.targetGuid] and (now - s.lastSeen) <= 3.5 then
+                    local victim = byGuid[s.targetGuid]
+                    if victim.isHostile ~= s.isHostile then
+                        victim.incoming = victim.incoming + 1
+                    end
+                end
+                if s.isHostile then hostiles[#hostiles + 1] = s
+                else friendlies[#friendlies + 1] = s end
             end
         end
     end
@@ -581,12 +798,25 @@ driver:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 driver:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 driver:RegisterEvent("UNIT_TARGET")
 driver:RegisterEvent("PLAYER_TARGET_CHANGED")
+driver:RegisterEvent("PLAYER_FOCUS_CHANGED")
+driver:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
 driver:RegisterEvent("GROUP_ROSTER_UPDATE")
 driver:RegisterEvent("PLAYER_ENTERING_WORLD")
+pcall(driver.RegisterEvent, driver, "COMBAT_LOG_EVENT_UNFILTERED")
 
 driver:SetScript("OnEvent", ns.Protect(function(_, event)
-    if event == "PLAYER_ENTERING_WORLD" then
+    if event == "COMBAT_LOG_EVENT_UNFILTERED" then
+        RecordCLEU()
+        dirty = true
+        return
+    elseif event == "UPDATE_MOUSEOVER_UNIT" then
+        CaptureMouseover()
+        dirty = true
+        return
+    elseif event == "PLAYER_ENTERING_WORLD" then
         for k in pairs(graceCache) do graceCache[k] = nil end
+        for k in pairs(hoverCache) do hoverCache[k] = nil end
+        for k in pairs(cleuCache) do cleuCache[k] = nil end
         PreloadRangeItems()
     end
     dirty = true

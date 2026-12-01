@@ -123,6 +123,9 @@ ns.DEFAULTS = {
     includeFriendlyNPCs = false,       -- scan friendly NPCs (guards/vendors)
     includeGroup        = true,        -- supplement friendlies from party/raid if friendly plates are off
     includeSelf         = true,        -- include player in Friendlies so you see your own incoming heat
+    scanExtraTokens     = true,        -- scan target/focus/mouseover/targettarget + party/raid targets (360 deg via group)
+    scanCombatLog       = true,        -- open-world combat log sighting for behind-camera / no-plate players
+    sightHoldSeconds    = 8.0,         -- how long mouseover / combat-log sightings stay on the board (3..20s)
     hideWhenEmpty       = false,
     fadeOOC             = false,
     oocAlpha            = 0.55,
@@ -141,9 +144,10 @@ local RANGES = {
     rowHeight     = { 15, 28 },
     colWidth      = { 170, 300 },
     oocAlpha      = { 0.15, 1.0 },
-    pileThreshold = { 2, 6 },
-    graceSeconds  = { 0.0, 4.0 },
-    minimapAngle  = { 0, 360 },
+    pileThreshold    = { 2, 6 },
+    graceSeconds     = { 0.0, 4.0 },
+    sightHoldSeconds = { 3.0, 20.0 },
+    minimapAngle     = { 0, 360 },
 }
 
 local LAYOUTS = { side = true, stacked = true }

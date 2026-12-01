@@ -285,6 +285,8 @@ local function PaintRow(row, entry, idx, db, targetsRestricted)
         row:SetAlpha(0.38)
     elseif entry.isDead then
         row:SetAlpha(0.45)
+    elseif entry.isSighting then
+        row:SetAlpha(0.78)
     else
         row:SetAlpha(1.0)
     end
@@ -299,7 +301,7 @@ local function PaintRow(row, entry, idx, db, targetsRestricted)
         row.bg:SetColorTexture(THEME.rowOdd[1], THEME.rowOdd[2], THEME.rowOdd[3], THEME.rowOdd[4])
     end
 
-    if db.showHPBars and entry.hp ~= nil and entry.hpMax ~= nil and not entry.isDead then
+    if db.showHPBars and not entry.noHP and entry.hp ~= nil and entry.hpMax ~= nil and not entry.isDead then
         row.hpBar:Show()
         local okMin = pcall(row.hpBar.SetMinMaxValues, row.hpBar, 0, entry.hpMax)
         local okVal = pcall(row.hpBar.SetValue, row.hpBar, entry.hp)
@@ -348,6 +350,18 @@ local function PaintRow(row, entry, idx, db, targetsRestricted)
     elseif entry.ghost then
         row.target:SetText("...")
         row.target:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3])
+    elseif entry.isSighting and not entry.targetingYou then
+        if entry.hasTarget and entry.targetName ~= nil then
+            if issecret(entry.targetName) then
+                SetTargetSafe(row.target, entry.targetName)
+            else
+                row.target:SetText("~" .. tostring(entry.targetName))
+            end
+            row.target:SetTextColor(entry.tr, entry.tg, entry.tb)
+        else
+            row.target:SetText("SPOTTED")
+            row.target:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3])
+        end
     elseif entry.hasTarget then
         SetTargetSafe(row.target, entry.targetName)
         row.target:SetTextColor(entry.tr, entry.tg, entry.tb)
