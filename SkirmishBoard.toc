@@ -2,7 +2,7 @@
 ## Title: SkirmishBoard
 ## Notes: Live PvP tactical board scanning nameplates within 30m into Hostiles and Friendlies, showing targets, HP bars, and focus-fire pile-ons without freezing in combat. Type /sb for options.
 ## Author: Forever Ledger
-## Version: 1.0.0
+## Version: 1.0.1
 ## SavedVariables: SkirmishBoardDB
 ## IconTexture: Interface\Icons\Ability_DualWield
 ## AddonCompartmentFunc: SkirmishBoard_OnAddonCompartmentClick
