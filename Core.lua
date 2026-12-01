@@ -107,6 +107,7 @@ ns.DEFAULTS = {
     enabled             = true,
     locked              = false,
     layout              = "side",      -- "side" (Hostiles | Friendlies) or "stacked"
+    swapOrder           = false,       -- false = Hostiles first; true = Friendlies first (in either layout)
     range               = 30,          -- yards (15..60)
     maxRows             = 12,          -- rows per column (4..25)
     scale               = 1.0,         -- 0.6..1.8

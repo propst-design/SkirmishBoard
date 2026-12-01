@@ -13,6 +13,7 @@ ns.help = {
     "/sb toggle        - Show or hide the board",
     "/sb lock          - Lock/unlock board (click-through when locked)",
     "/sb layout        - Switch Side-by-Side / Stacked layout",
+    "/sb swap          - Swap Hostiles / Friendlies order",
     "/sb range <15-60> - Set scan range in yards (default 30)",
     "/sb npcs          - Toggle scanning hostile & neutral mobs",
     "/sb minimap       - Show or hide the minimap button",
@@ -37,6 +38,15 @@ ns.commands.layout = function()
     ns.db.layout = (ns.db.layout == "side") and "stacked" or "side"
     ns.NotifySettings()
     ns.Print("Layout: " .. (ns.db.layout == "side" and "Side-by-Side" or "Stacked"))
+end
+
+ns.commands.swap = function()
+    ns.db.swapOrder = not ns.db.swapOrder
+    ns.NotifySettings()
+    ns.Print("Order: " .. (ns.db.swapOrder and "Friendlies first" or "Hostiles first"))
+    if optFrame and optFrame:IsShown() and controls.refresh then
+        controls.refresh()
+    end
 end
 
 ns.commands.range = function(arg)
@@ -291,14 +301,20 @@ local function BuildOptions()
     MakeCheckbox(uiPane, 14,  -34, "Hot Targets Strip",    "showAlertStrip")
     MakeCheckbox(uiPane, 204, -34, "Fade Out of Combat",   "fadeOOC")
 
-    local layoutBtn = MakeButton(uiPane, 14, -64, 368, 22, "Layout: Side-by-Side (Hostiles | Friendlies)", function()
+    local layoutBtn = MakeButton(uiPane, 14, -64, 240, 22, "Layout: Side-by-Side", function()
         ns.commands.layout()
         controls.refresh()
     end)
+    local swapBtn = MakeButton(uiPane, 260, -64, 122, 22, "Swap Order", function()
+        ns.commands.swap()
+    end)
     controls[#controls + 1] = function()
+        local pair = ns.db.swapOrder and "Friendlies | Hostiles" or "Hostiles | Friendlies"
+        local stackPair = ns.db.swapOrder and "Friendlies over Hostiles" or "Hostiles over Friendlies"
         layoutBtn:SetText(ns.db.layout == "side"
-            and "Layout: Side-by-Side (Hostiles | Friendlies)"
-            or  "Layout: Stacked (Hostiles over Friendlies)")
+            and ("Side-by-Side (" .. pair .. ")")
+            or  ("Stacked (" .. stackPair .. ")"))
+        swapBtn:SetText(ns.db.swapOrder and "Order: F -> H" or "Order: H -> F")
     end
 
     local pctFmt = function(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end

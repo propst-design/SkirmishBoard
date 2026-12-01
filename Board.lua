@@ -520,22 +520,29 @@ function Board.Render(snap)
     friendlyCol:ClearAllPoints()
 
     local w = db.colWidth or 224
+    local firstCol, secondCol = hostileCol, friendlyCol
+    local firstH, secondH = hHeight, fHeight
+    if db.swapOrder then
+        firstCol, secondCol = friendlyCol, hostileCol
+        firstH, secondH = fHeight, hHeight
+    end
+
     if db.layout == "stacked" then
-        hostileCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -bodyTop)
-        hostileCol:SetSize(w, hHeight)
+        firstCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -bodyTop)
+        firstCol:SetSize(w, firstH)
 
-        friendlyCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(bodyTop + hHeight + 8))
-        friendlyCol:SetSize(w, fHeight)
+        secondCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(bodyTop + firstH + 8))
+        secondCol:SetSize(w, secondH)
 
-        frame:SetSize(w + PAD * 2, bodyTop + hHeight + 8 + fHeight + PAD)
+        frame:SetSize(w + PAD * 2, bodyTop + firstH + 8 + secondH + PAD)
     else
-        hostileCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -bodyTop)
-        hostileCol:SetSize(w, hHeight)
+        firstCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -bodyTop)
+        firstCol:SetSize(w, firstH)
 
-        friendlyCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD + w + COL_GAP, -bodyTop)
-        friendlyCol:SetSize(w, fHeight)
+        secondCol:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD + w + COL_GAP, -bodyTop)
+        secondCol:SetSize(w, secondH)
 
-        local tall = math.max(hHeight, fHeight)
+        local tall = math.max(firstH, secondH)
         frame:SetSize(w * 2 + COL_GAP + PAD * 2, bodyTop + tall + PAD)
     end
 end

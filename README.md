@@ -42,6 +42,7 @@ Many roster addons use `SecureActionButtonTemplate` rows for click-to-target, wh
 | `/sb toggle` | Show or hide the board |
 | `/sb lock` | Lock / unlock dragging (click-through when locked) |
 | `/sb layout` | Switch between Side-by-Side and Stacked layout |
+| `/sb swap` | Swap Hostiles / Friendlies order in either layout |
 | `/sb range <15-60>` | Set scan range in yards (default `30`) |
 | `/sb npcs` | Toggle scanning hostile & neutral wild mobs |
 | `/sb minimap` | Show or hide the minimap button |
