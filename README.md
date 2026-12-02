@@ -37,6 +37,14 @@ Many roster addons couple their visual rows directly to `SecureActionButtonTempl
 2. Restart World of Warcraft and enable **SkirmishBoard** in the AddOns menu.
 3. Make sure **Enemy Nameplates (`V`)** and (for solo world PvP friendlies) **Friendly Nameplates (`Shift+V`)** are enabled.
 
+## Updating
+
+SkirmishBoard includes a zero-dependency Windows auto-updater right inside the addon folder:
+
+- **One-click update:** Double-click `Update-SkirmishBoard.cmd` inside `Interface/AddOns/SkirmishBoard/`. It checks GitHub Releases, verifies the download checksum, and updates the addon in place without touching your settings (`WTF/SavedVariables`).
+- **Automatic updates on sign-in:** When `Update-SkirmishBoard.cmd` finishes, press **A** to toggle automatic background updates on Windows sign-in (adds/removes a standard Startup shortcut — no admin rights needed).
+- **CLI flags** (optional): `Update-SkirmishBoard.cmd -Check` (check only), `-Force` (reinstall), `-EnableAuto`, `-DisableAuto`, or `-Auto` (silent mode; logs to `updater.log`).
+
 ## Slash Commands
 
 | Command | Action |

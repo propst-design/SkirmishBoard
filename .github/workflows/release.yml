@@ -7,6 +7,8 @@ on:
     paths:
       - "**.lua"
       - "SkirmishBoard.toc"
+      - "Update-SkirmishBoard.cmd"
+      - "Update-SkirmishBoard.ps1"
       - ".github/workflows/release.yml"
   workflow_dispatch:
 
@@ -51,7 +53,7 @@ jobs:
           STAGE="build/SkirmishBoard"
           mkdir -p "$STAGE"
 
-          cp SkirmishBoard.toc *.lua README.md "$STAGE/"
+          cp SkirmishBoard.toc *.lua README.md Update-SkirmishBoard.cmd Update-SkirmishBoard.ps1 "$STAGE/"
 
           # Ensure packaged TOC and Core.lua match the release version
           sed -i -E "s/^## Version:.*/## Version: ${VER}/" "$STAGE/SkirmishBoard.toc"
